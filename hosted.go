@@ -57,6 +57,7 @@ func (h hosted) routes() http.Handler {
 	mux.HandleFunc("/mcp", h.mcp)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'")
 		if h.vault == nil || h.cfg.ClientID == "" || h.cfg.ClientSecret == "" || h.origin == "https://" {

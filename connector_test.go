@@ -35,6 +35,7 @@ func TestConnector(t *testing.T) {
 		if path == "/mcp" || path == "/oauth/register" {
 			r.Header.Set("Content-Type", "application/json")
 		}
+		r.Header.Set("Origin", h.origin)
 		r.Header.Set("Accept", "application/json, text/event-stream")
 		if auth != "" {
 			r.Header.Set("Authorization", "Bearer "+auth)
@@ -63,9 +64,23 @@ func TestConnector(t *testing.T) {
 	id := get(call("/oauth/register", `{"redirect_uris":["`+redirect+`"]}`, "", nil, 201), "client_id")
 	verifier := oauth2.GenerateVerifier()
 	q := url.Values{"client_id": {id}, "redirect_uri": {redirect}, "response_type": {"code"}, "state": {"state"}, "code_challenge": {oauth2.S256ChallengeFromVerifier(verifier)}, "code_challenge_method": {"S256"}, "resource": {h.origin + "/mcp"}}
-	start := call("/oauth/authorize?"+q.Encode(), "", "", nil, 302).Result()
+	pending := call("/oauth/authorize?"+q.Encode(), "", "", nil, 200)
+	cookies := pending.Result().Cookies()
+	if len(cookies) != 1 || cookies[0].Name != consentCookie || !strings.Contains(pending.Body.String(), redirect) {
+		t.Fatal("consent page")
+	}
+	var flow grant
+	if !h.unpack("pending", cookies[0].Value, &flow) {
+		t.Fatal("pending flow")
+	}
+	call("/oauth/consent", "decision=allow&csrf=wrong", "", cookies[0], 400)
+	deny := call("/oauth/consent", "decision=deny&csrf="+flow.Nonce, "", cookies[0], 303)
+	if !strings.Contains(deny.Header().Get("Location"), "access_denied") {
+		t.Fatal("denial")
+	}
+	start := call("/oauth/consent", "decision=allow&csrf="+flow.Nonce, "", cookies[0], 303).Result()
 	u, _ := start.Location()
-	done := call("/oauth/callback?code=example&state="+u.Query().Get("state"), "", "", start.Cookies()[0], 302).Result()
+	done := call("/oauth/callback?code=example&state="+u.Query().Get("state"), "", "", start.Cookies()[1], 302).Result()
 	back, _ := done.Location()
 	if back.Query().Get("state") != "state" || back.Query().Get("iss") != h.origin || back.Host != "chatgpt.com" {
 		t.Fatal("wrong callback")
@@ -80,4 +95,18 @@ func TestConnector(t *testing.T) {
 	call("/mcp", list, get(response, "access_token"), nil, 200)
 	f := url.Values{"grant_type": {"refresh_token"}, "client_id": {id}, "refresh_token": {refresh}}
 	call("/oauth/token", f.Encode(), "", nil, 200)
+}
+
+func TestClientDocument(t *testing.T) {
+	const id = "https://chatgpt.com/oauth/client.json"
+	const redirect = "https://chatgpt.com/connector_platform_oauth_redirect"
+	data := []byte(`{"client_id":"https://chatgpt.com/oauth/client.json","redirect_uris":["https://chatgpt.com/connector_platform_oauth_redirect"],"token_endpoint_auth_method":"private_key_jwt","token_endpoint_auth_methods_supported":["none","private_key_jwt"]}`)
+	if !chatDocument.MatchString(id) || !validDocument(data, id, redirect) || validDocument(data, id+"x", redirect) || validDocument(data, id, redirect+"/other") {
+		t.Fatal("metadata identity check")
+	}
+	for _, bad := range []string{"http://chatgpt.com/oauth/client.json", "https://chatgpt.com.evil.test/oauth/client.json", id + "?next=other", "https://chatgpt.com/oauth/../client.json"} {
+		if chatDocument.MatchString(bad) {
+			t.Fatal("untrusted metadata URL")
+		}
+	}
 }

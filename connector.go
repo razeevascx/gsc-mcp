@@ -2,7 +2,7 @@ package main
 
 import (
 	"context"
-	"crypto/rand"
+
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
@@ -35,18 +35,19 @@ func (h hosted) connectorRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET /.well-known/oauth-protected-resource/mcp", resource)
 	m.HandleFunc("GET /.well-known/oauth-protected-resource", resource)
 	m.HandleFunc("GET /.well-known/oauth-authorization-server", func(w http.ResponseWriter, r *http.Request) {
-		reply(w, 200, fields{"issuer": h.origin, "authorization_endpoint": h.origin + "/oauth/authorize", "token_endpoint": h.origin + "/oauth/token", "registration_endpoint": h.origin + "/oauth/register", "response_types_supported": []string{"code"}, "grant_types_supported": []string{"authorization_code", "refresh_token"}, "scopes_supported": []string{connectorScope}, "token_endpoint_auth_methods_supported": []string{"none"}, "code_challenge_methods_supported": []string{"S256"}, "authorization_response_iss_parameter_supported": true})
+		reply(w, 200, fields{"client_id_metadata_document_supported": true, "issuer": h.origin, "authorization_endpoint": h.origin + "/oauth/authorize", "token_endpoint": h.origin + "/oauth/token", "registration_endpoint": h.origin + "/oauth/register", "response_types_supported": []string{"code"}, "grant_types_supported": []string{"authorization_code", "refresh_token"}, "scopes_supported": []string{connectorScope}, "token_endpoint_auth_methods_supported": []string{"none"}, "code_challenge_methods_supported": []string{"S256"}, "authorization_response_iss_parameter_supported": true})
 	})
 	m.HandleFunc("POST /oauth/register", h.registerClient)
 	m.HandleFunc("GET /oauth/authorize", h.authorizeConnector)
+	m.HandleFunc("POST /oauth/consent", h.consent)
 	m.HandleFunc("POST /oauth/token", h.exchangeConnector)
 }
 
 // Separate AEAD contexts prevent substituting a registration, code or refresh
 // credential for an access token. The audience includes the canonical MCP URL.
 type grant struct {
-	Client, Redirect, State, Challenge, Verifier, Code, Refresh string `json:",omitempty"`
-	Expires                                                     int64
+	Nonce, Client, Redirect, State, Challenge, Verifier, Code, Refresh string `json:",omitempty"`
+	Expires                                                            int64
 }
 
 func (h hosted) binding(kind string) []byte {
@@ -81,8 +82,7 @@ func (h hosted) validResource(q url.Values) bool {
 }
 func (h hosted) authorizeConnector(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	var client grant
-	if !h.unpack("client", q.Get("client_id"), &client) || client.Redirect != q.Get("redirect_uri") {
+	if !h.registered(r.Context(), q.Get("client_id"), q.Get("redirect_uri")) {
 		invalid(w, "invalid_client")
 		return
 	}
@@ -98,10 +98,7 @@ func (h hosted) authorizeConnector(w http.ResponseWriter, r *http.Request) {
 		invalid(w, "invalid_scope")
 		return
 	}
-	flow := grant{Redirect: client.Redirect, Client: q.Get("client_id"), State: q.Get("state"), Challenge: q.Get("code_challenge"), Verifier: oauth2.GenerateVerifier()}
-	state := rand.Text()
-	http.SetCookie(w, flowCookie(state+".v1."+h.pack("flow", flow, 10*time.Minute), 600))
-	http.Redirect(w, r, h.cfg.AuthCodeURL(state, oauth2.AccessTypeOffline, oauth2.SetAuthURLParam("prompt", "consent"), oauth2.S256ChallengeOption(flow.Verifier)), 302)
+	h.askConsent(w, grant{Redirect: q.Get("redirect_uri"), Client: q.Get("client_id"), State: q.Get("state"), Challenge: q.Get("code_challenge")})
 }
 
 func (h hosted) finishConnector(w http.ResponseWriter, r *http.Request, value string) {

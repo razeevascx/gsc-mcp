@@ -39,9 +39,9 @@ In ChatGPT's app settings, create an app with the following values.
 | MCP server URL | `https://gsc-mcp-omega.vercel.app/mcp` |
 | Authentication | OAuth |
 
-Use dynamic client registration and leave manual OAuth credentials blank. Approve the Google consent prompt, then ask ChatGPT to call `list_sites`. The app has read and write access to your Search Console properties.
+Choose Client ID Metadata Documents (CIMD) if offered and leave manual OAuth credentials blank. Review the permissions and return URL on the GSC-MCP approval page, approve Google consent, then ask ChatGPT to call `list_sites`. The app has read and write access to your Search Console properties.
 
-The server publishes OAuth protected resource and authorization server metadata. Registration accepts ChatGPT connector callbacks. The server validates S256 PKCE and exchanges the Google authorization code when ChatGPT redeems its code. Access tokens last one hour. Refresh tokens last 30 days and renew on use. For a self-hosted instance, register your own server’s `/oauth/callback` URL in Google Cloud. ChatGPT redirects are handled by the server.
+The server publishes OAuth protected resource and authorization server metadata. The server validates ChatGPT’s HTTPS client metadata and exact callback URL. It retains dynamic registration for older ChatGPT clients. Each new connection requires approval before Google sign-in. The server validates S256 PKCE and exchanges the Google authorization code when ChatGPT redeems its code. Access tokens last one hour. Refresh tokens last 30 days and renew on use. For a self-hosted instance, register your own server’s `/oauth/callback` URL in Google Cloud. ChatGPT redirects are handled by the server.
 
 ## Hosted MCP on Vercel
 
