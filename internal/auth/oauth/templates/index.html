@@ -1,5 +1,9 @@
-<!doctype html><title>GSC-MCP</title>
-<main><h1>GSC-MCP</h1>
-<p>Connect Google Search Console to your MCP client. This grants read and write access, including property and sitemap removal.</p>
-<p><a href="/oauth/login">Sign in with Google</a> to create a private bearer token.</p>
-<p>Streamable HTTP endpoint <code>/mcp</code></p></main>
+{{template "head" "Search Console for MCP clients"}}
+<h1>GSC-MCP</h1>
+<p>Connect Google Search Console to ChatGPT, Codex or another MCP client. Find the queries that bring visitors to your site, inspect indexed pages and check sitemap errors.</p>
+<h2>Connect your account</h2>
+<p>Add the following Streamable HTTP endpoint in your MCP client, choose OAuth and sign in with Google.</p>
+<code>{{.}}/mcp</code>
+<p>Google grants read and write access. Your client can also add or remove properties and submit or remove sitemaps. Review changes before approving them.</p>
+<p>For clients that require a manual token, <a href="/oauth/login">sign in with Google</a> to generate one.</p>
+{{template "foot"}}

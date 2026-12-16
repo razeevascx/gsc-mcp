@@ -1,0 +1,15 @@
+{{template "head" "Privacy Policy"}}
+<h1>Privacy Policy</h1>
+<p>This policy covers the hosted GSC-MCP service and how it handles data when you connect Google Search Console to an MCP client.</p>
+<h2>What the service accesses</h2>
+<p>Google authorization lets GSC-MCP read and manage Search Console properties available to your account. Depending on the tool you use, requests and responses can include property URLs, permission levels, search queries, traffic metrics, indexing details and sitemap status.</p>
+<h2>How data moves</h2>
+<p>GSC-MCP sends tool requests to Google and returns the results to your connected client. The hosted service runs on Vercel. Your client may include results in conversations or send them to its AI provider. Review that client’s privacy settings before connecting.</p>
+<h2>Storage and retention</h2>
+<p>The hosted application processes Search Console results in memory and does not save them in a database. Hosting logs may contain request metadata such as IP addresses, paths and timestamps. Your client controls how long it keeps tool results.</p>
+<p>A temporary browser cookie holds sign-in state for up to ten minutes. The server encrypts Google refresh credentials inside tokens held by your client. OAuth access tokens last one hour. Refresh tokens last 30 days and renew on use. Manually generated tokens have no built-in expiry.</p>
+<h2>Disconnecting and deleting data</h2>
+<p>Remove the connection and any saved tokens from your client. To stop future Google data access, revoke GSC-MCP under <a href="https://myaccount.google.com/connections">Google Account connections</a>. Delete saved conversations or exported results separately in the client that retained them.</p>
+<h2>Privacy questions</h2>
+<p>Contact the maintainer through the <a href="https://github.com/razeevascx/gsc-mcp">GSC-MCP repository</a>. Keep tokens, private URLs and search data out of public posts.</p>
+{{template "foot"}}

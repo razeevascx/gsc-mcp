@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128" role="img" aria-labelledby="title">
+  <title id="title">GSC-MCP</title>
+  <rect width="128" height="128" rx="30" fill="#073e35"/>
+  <g fill="none" stroke-linecap="round">
+    <path d="M85 85l18 18" stroke="#f5fff9" stroke-width="14"/>
+    <circle cx="56" cy="56" r="36" stroke="#f5fff9" stroke-width="11"/>
+    <path d="M42 67v-6m14 6V50m14 17V39" stroke="#6cf4b6" stroke-width="9"/>
+  </g>
+</svg>

@@ -68,3 +68,21 @@ func TestRejectUnexpectedHost(t *testing.T) {
 		}
 	}
 }
+
+func TestPublicPages(t *testing.T) {
+	routes := Server{}.Handler(nil)
+	for _, path := range []string{"/", "/privacy", "/terms", "/site.css", "/logo.svg", "/logo.png"} {
+		w := httptest.NewRecorder()
+		routes.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		if w.Code != 200 || w.Body.Len() == 0 {
+			t.Fatalf("%s returned %d", path, w.Code)
+		}
+		if strings.HasPrefix(w.Header().Get("Content-Type"), "text/html") {
+			for _, link := range []string{`src="/logo.svg"`, `href="/privacy"`, `href="/terms"`, "</html>"} {
+				if !strings.Contains(w.Body.String(), link) {
+					t.Errorf("%s missing %s", path, link)
+				}
+			}
+		}
+	}
+}
