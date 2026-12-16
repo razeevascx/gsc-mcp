@@ -36,7 +36,7 @@ In ChatGPT's app settings, create an app with the following values.
 | --- | --- |
 | Name | GSC MCP |
 | Description | Analyze search performance, inspect indexed URLs and manage properties and sitemaps. |
-| MCP server URL | `https://gsc-mcp-omega.vercel.app/mcp` |
+| MCP server URL | `https://gsc.razeev.com/mcp` |
 | Authentication | OAuth |
 
 Use Client ID Metadata Documents (CIMD) and leave manual OAuth credentials blank. Approve access directly in Google, then ask ChatGPT to call `list_sites`. The app has read and write access to your Search Console properties.
@@ -65,13 +65,13 @@ The local server binds to loopback. Keep the generated `.env.local.key` private 
 **Hosted server** — For deployments running this version, use the hosted URL instead.
 
 ```sh
-codex mcp add gsc --url https://gsc-mcp-omega.vercel.app/mcp --oauth-client-registration cimd
+codex mcp add gsc --url https://gsc.razeev.com/mcp --oauth-client-registration cimd
 ```
 
 ### Deploy your own instance
 
 1. Enable the Google Search Console API and create a **Web application** OAuth client. Register the exact authorized redirect URI `https://YOUR-DOMAIN/oauth/callback`. Use a separate Desktop client for local stdio.
-2. Set Vercel production variables `client_id`, `client_secret` and `GSC_TOKEN_KEY`. Generate a unique encryption key with `openssl rand -hex 32` and store it as a sensitive variable. Set `GSC_HOST` to your canonical hostname without a scheme if overriding `VERCEL_PROJECT_PRODUCTION_URL`.
+2. Set Vercel production variables `client_id`, `client_secret` and `GSC_TOKEN_KEY`. Generate a unique encryption key with `openssl rand -hex 32` and store it as a sensitive variable. Set `GSC_HOST` to your canonical hostname without a scheme if overriding `VERCEL_PROJECT_PRODUCTION_URL`. For additional production domains, set `GSC_HOST_ALIASES` to a comma-separated list of hostnames and register each domain’s `/oauth/callback` with Google.
 3. Deploy and connect your MCP client to `/mcp` using OAuth. Google consent grants read and write access to that user's properties. Any Google account allowed by your consent configuration can sign in to its own account.
 
 Hosted tokens contain an encrypted Google refresh token. Treat them like passwords. The server stores no per-user files or database records. Revoke the app in Google account settings to stop access to Google data. Rotating `GSC_TOKEN_KEY` invalidates all issued bearer tokens. The hosted server requires a valid token even for tool discovery.
