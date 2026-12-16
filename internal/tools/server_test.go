@@ -1,4 +1,4 @@
-package main
+package tools
 
 import (
 	"context"
@@ -10,16 +10,16 @@ import (
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/razeevascx/gsc-mcp/internal/testutil"
 )
 
-type transport func(*http.Request) (*http.Response, error)
+const sitesURL = "https://www.googleapis.com/webmasters/v3/sites"
+const inspectionURL = "https://searchconsole.googleapis.com/v1/urlInspection/index:inspect"
 
-func (f transport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
-
-func connect(t *testing.T, tr transport) *mcp.ClientSession {
+func connect(t *testing.T, tr testutil.Transport) *mcp.ClientSession {
 	t.Helper()
 	a, b := mcp.NewInMemoryTransports()
-	s := newServer(api{func(context.Context) (*http.Client, error) { return &http.Client{Transport: tr}, nil }})
+	s := NewServer(func(context.Context) (*http.Client, error) { return &http.Client{Transport: tr}, nil })
 	server, err := s.Connect(t.Context(), a, nil)
 	if err != nil {
 		t.Fatal(err)

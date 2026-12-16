@@ -1,15 +1,17 @@
-package main
+package oauth
 
 import (
 	"crypto/aes"
 	"crypto/cipher"
 	"encoding/json"
-	"golang.org/x/oauth2"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/razeevascx/gsc-mcp/internal/transport"
+	"golang.org/x/oauth2"
 )
 
 func TestConnector(t *testing.T) {
@@ -23,8 +25,8 @@ func TestConnector(t *testing.T) {
 	defer google.Close()
 	b, _ := aes.NewCipher(make([]byte, 32))
 	v, _ := cipher.NewGCMWithRandomNonce(b)
-	h := hosted{vault: v, origin: "https://example.com", cfg: oauth2.Config{ClientID: "test", ClientSecret: "mock", Endpoint: oauth2.Endpoint{TokenURL: google.URL, AuthURL: "https://accounts.google.com/auth"}}}
-	routes := h.routes()
+	h := Server{vault: v, origin: "https://example.com", cfg: oauth2.Config{ClientID: "test", ClientSecret: "mock", Endpoint: oauth2.Endpoint{TokenURL: google.URL, AuthURL: "https://accounts.google.com/auth"}}}
+	routes := h.Handler(transport.ServeMCP)
 	call := func(path, body, auth string, cookie *http.Cookie, status int) *httptest.ResponseRecorder {
 		method := "GET"
 		if body != "" {

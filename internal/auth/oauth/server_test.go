@@ -1,21 +1,23 @@
-package main
+package oauth
 
 import (
 	"crypto/aes"
 	"crypto/cipher"
-	"golang.org/x/oauth2"
-	"golang.org/x/oauth2/google"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/razeevascx/gsc-mcp/internal/transport"
+	"golang.org/x/oauth2"
+	"golang.org/x/oauth2/google"
 )
 
 func TestHosted(t *testing.T) {
 	b, _ := aes.NewCipher(make([]byte, 32))
 	v, _ := cipher.NewGCMWithRandomNonce(b)
-	h := hosted{vault: v, origin: "https://example.com", cfg: oauth2.Config{ClientID: "test", ClientSecret: "example", Endpoint: google.Endpoint, RedirectURL: "https://example.com/oauth/callback"}}
-	routes := h.routes()
+	h := Server{vault: v, origin: "https://example.com", cfg: oauth2.Config{ClientID: "test", ClientSecret: "example", Endpoint: google.Endpoint, RedirectURL: "https://example.com/oauth/callback"}}
+	routes := h.Handler(transport.ServeMCP)
 	token := h.seal("test")
 	for _, tc := range []struct {
 		path, method, auth, body string

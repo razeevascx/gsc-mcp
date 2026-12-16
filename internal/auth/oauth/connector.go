@@ -1,9 +1,7 @@
-package main
+package oauth
 
 import (
 	"context"
-
-	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/url"
@@ -26,9 +24,10 @@ func reply(w http.ResponseWriter, status int, data fields) {
 	w.WriteHeader(status)
 	json.NewEncoder(w).Encode(data)
 }
+
 func invalid(w http.ResponseWriter, reason string) { reply(w, 400, fields{"error": reason}) }
 
-func (h hosted) connectorRoutes(m *http.ServeMux) {
+func (h Server) connectorRoutes(m *http.ServeMux) {
 	resource := func(w http.ResponseWriter, r *http.Request) {
 		reply(w, 200, fields{"resource": h.origin + "/mcp", "resource_name": "Google Search Console MCP", "authorization_servers": []string{h.origin}, "scopes_supported": []string{connectorScope}, "bearer_methods_supported": []string{"header"}})
 	}
@@ -43,30 +42,7 @@ func (h hosted) connectorRoutes(m *http.ServeMux) {
 	m.HandleFunc("POST /oauth/token", h.exchangeConnector)
 }
 
-// Separate AEAD contexts prevent substituting a registration, code or refresh
-// credential for an access token. The audience includes the canonical MCP URL.
-type grant struct {
-	Nonce, Client, Redirect, State, Challenge, Verifier, Code, Refresh string `json:",omitempty"`
-	Expires                                                            int64
-}
-
-func (h hosted) binding(kind string) []byte {
-	return []byte(kind + "\x00" + h.origin + "/mcp\x00" + h.cfg.ClientID)
-}
-func (h hosted) pack(kind string, g grant, ttl time.Duration) string {
-	g.Expires = time.Now().Add(ttl).Unix()
-	b, _ := json.Marshal(g)
-	return base64.RawURLEncoding.EncodeToString(h.vault.Seal(nil, nil, b, h.binding(kind)))
-}
-func (h hosted) unpack(kind, value string, g *grant) bool {
-	b, err := base64.RawURLEncoding.Strict().DecodeString(value)
-	if err != nil || len(b) <= h.vault.Overhead() {
-		return false
-	}
-	raw, err := h.vault.Open(nil, nil, b, h.binding(kind))
-	return err == nil && json.Unmarshal(raw, g) == nil && g.Expires > time.Now().Unix()
-}
-func (h hosted) registerClient(w http.ResponseWriter, r *http.Request) {
+func (h Server) registerClient(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Redirects []string `json:"redirect_uris"`
 	}
@@ -77,10 +53,12 @@ func (h hosted) registerClient(w http.ResponseWriter, r *http.Request) {
 	id := h.pack("client", grant{Redirect: req.Redirects[0]}, 10*365*24*time.Hour)
 	reply(w, 201, fields{"client_id": id, "client_id_issued_at": time.Now().Unix(), "redirect_uris": req.Redirects, "token_endpoint_auth_method": "none", "grant_types": []string{"authorization_code", "refresh_token"}, "response_types": []string{"code"}, "scope": connectorScope})
 }
-func (h hosted) validResource(q url.Values) bool {
+
+func (h Server) validResource(q url.Values) bool {
 	return len(q["resource"]) == 0 || len(q["resource"]) == 1 && q.Get("resource") == h.origin+"/mcp"
 }
-func (h hosted) authorizeConnector(w http.ResponseWriter, r *http.Request) {
+
+func (h Server) authorizeConnector(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	if !h.registered(r.Context(), q.Get("client_id"), q.Get("redirect_uri")) {
 		invalid(w, "invalid_client")
@@ -101,7 +79,7 @@ func (h hosted) authorizeConnector(w http.ResponseWriter, r *http.Request) {
 	h.askConsent(w, grant{Redirect: q.Get("redirect_uri"), Client: q.Get("client_id"), State: q.Get("state"), Challenge: q.Get("code_challenge")})
 }
 
-func (h hosted) finishConnector(w http.ResponseWriter, r *http.Request, value string) {
+func (h Server) finishConnector(w http.ResponseWriter, r *http.Request, value string) {
 	var g grant
 	if !h.unpack("flow", value, &g) {
 		invalid(w, "invalid_request")
@@ -119,7 +97,8 @@ func (h hosted) finishConnector(w http.ResponseWriter, r *http.Request, value st
 	}
 	http.Redirect(w, r, g.Redirect+"?"+args.Encode(), 302)
 }
-func (h hosted) exchangeConnector(w http.ResponseWriter, r *http.Request) {
+
+func (h Server) exchangeConnector(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 32768)
 	if r.ParseForm() != nil {
 		invalid(w, "invalid_request")

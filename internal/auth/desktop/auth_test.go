@@ -1,4 +1,4 @@
-package main
+package desktop
 
 import (
 	"context"
@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/razeevascx/gsc-mcp/internal/testutil"
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
 )
@@ -51,7 +52,7 @@ func TestDesktopLoginAndRefresh(t *testing.T) {
 		}
 		return nil
 	}
-	tr := transport(func(r *http.Request) (*http.Response, error) {
+	tr := testutil.Transport(func(r *http.Request) (*http.Response, error) {
 		if r.URL.String() != google.Endpoint.TokenURL {
 			t.Fatalf("unexpected endpoint %s", r.URL)
 		}
