@@ -19,9 +19,10 @@ func New(origin string, cfg oauth2.Config, vault cipher.AEAD) Server {
 type AuthorizedHandler func(http.ResponseWriter, *http.Request, oauth2.TokenSource)
 
 type Server struct {
-	cfg    oauth2.Config
-	vault  cipher.AEAD
-	origin string
+	metadataTransport http.RoundTripper
+	cfg               oauth2.Config
+	vault             cipher.AEAD
+	origin            string
 }
 
 func (h Server) Handler(next AuthorizedHandler) http.Handler {

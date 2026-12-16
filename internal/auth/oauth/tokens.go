@@ -9,8 +9,8 @@ import (
 // Separate AEAD contexts prevent substituting a registration, code or refresh
 // credential for an access token. The audience includes the canonical MCP URL.
 type grant struct {
-	Nonce, Client, Redirect, State, Challenge, Verifier, Code, Refresh string `json:",omitempty"`
-	Expires                                                            int64
+	Client, Redirect, State, Challenge, Verifier, Code, Refresh string `json:",omitempty"`
+	Expires                                                     int64
 }
 
 func (h Server) binding(kind string) []byte {

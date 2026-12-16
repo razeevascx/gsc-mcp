@@ -2,6 +2,7 @@ package oauth
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"net/http"
 	"net/url"
@@ -34,24 +35,12 @@ func (h Server) connectorRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET /.well-known/oauth-protected-resource/mcp", resource)
 	m.HandleFunc("GET /.well-known/oauth-protected-resource", resource)
 	m.HandleFunc("GET /.well-known/oauth-authorization-server", func(w http.ResponseWriter, r *http.Request) {
-		reply(w, 200, fields{"client_id_metadata_document_supported": true, "issuer": h.origin, "authorization_endpoint": h.origin + "/oauth/authorize", "token_endpoint": h.origin + "/oauth/token", "registration_endpoint": h.origin + "/oauth/register", "response_types_supported": []string{"code"}, "grant_types_supported": []string{"authorization_code", "refresh_token"}, "scopes_supported": []string{connectorScope}, "token_endpoint_auth_methods_supported": []string{"none"}, "code_challenge_methods_supported": []string{"S256"}, "authorization_response_iss_parameter_supported": true})
+		reply(w, 200, fields{"client_id_metadata_document_supported": true, "issuer": h.origin, "authorization_endpoint": h.origin + "/oauth/authorize", "token_endpoint": h.origin + "/oauth/token", "response_types_supported": []string{"code"}, "grant_types_supported": []string{"authorization_code", "refresh_token"}, "scopes_supported": []string{connectorScope}, "token_endpoint_auth_methods_supported": []string{"none"}, "code_challenge_methods_supported": []string{"S256"}, "authorization_response_iss_parameter_supported": true})
 	})
-	m.HandleFunc("POST /oauth/register", h.registerClient)
-	m.HandleFunc("GET /oauth/authorize", h.authorizeConnector)
-	m.HandleFunc("POST /oauth/consent", h.consent)
-	m.HandleFunc("POST /oauth/token", h.exchangeConnector)
-}
 
-func (h Server) registerClient(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		Redirects []string `json:"redirect_uris"`
-	}
-	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 16384)).Decode(&req) != nil || len(req.Redirects) != 1 || !chatRedirect.MatchString(req.Redirects[0]) {
-		invalid(w, "invalid_redirect_uri")
-		return
-	}
-	id := h.pack("client", grant{Redirect: req.Redirects[0]}, 10*365*24*time.Hour)
-	reply(w, 201, fields{"client_id": id, "client_id_issued_at": time.Now().Unix(), "redirect_uris": req.Redirects, "token_endpoint_auth_method": "none", "grant_types": []string{"authorization_code", "refresh_token"}, "response_types": []string{"code"}, "scope": connectorScope})
+	m.HandleFunc("GET /oauth/authorize", h.authorizeConnector)
+
+	m.HandleFunc("POST /oauth/token", h.exchangeConnector)
 }
 
 func (h Server) validResource(q url.Values) bool {
@@ -76,7 +65,15 @@ func (h Server) authorizeConnector(w http.ResponseWriter, r *http.Request) {
 		invalid(w, "invalid_scope")
 		return
 	}
-	h.askConsent(w, grant{Redirect: q.Get("redirect_uri"), Client: q.Get("client_id"), State: q.Get("state"), Challenge: q.Get("code_challenge")})
+	flow := grant{Redirect: q.Get("redirect_uri"), Client: q.Get("client_id"), State: q.Get("state"), Challenge: q.Get("code_challenge"), Verifier: oauth2.GenerateVerifier()}
+	state := rand.Text()
+	cookie := flowCookie(state+".v1."+h.pack("flow", flow, 10*time.Minute), 600)
+	if len(cookie.Value) > 3800 {
+		invalid(w, "invalid_request")
+		return
+	}
+	http.SetCookie(w, cookie)
+	http.Redirect(w, r, h.cfg.AuthCodeURL(state, oauth2.AccessTypeOffline, oauth2.SetAuthURLParam("prompt", "consent"), oauth2.S256ChallengeOption(flow.Verifier)), 302)
 }
 
 func (h Server) finishConnector(w http.ResponseWriter, r *http.Request, value string) {

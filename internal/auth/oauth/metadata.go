@@ -17,16 +17,16 @@ func (h Server) registered(ctx context.Context, id, redirect string) bool {
 	if !chatRedirect.MatchString(redirect) {
 		return false
 	}
-	var client grant
+
 	if !chatDocument.MatchString(id) {
-		return h.unpack("client", id, &client) && client.Redirect == redirect
+		return false
 	}
 	// Only fetch the exact ChatGPT HTTPS paths, without redirects or cookies.
 	req, err := http.NewRequestWithContext(ctx, "GET", id, nil)
 	if err != nil {
 		return false
 	}
-	c := http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	c := http.Client{Transport: h.metadataTransport, Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := c.Do(req)
 	if err != nil {
 		return false

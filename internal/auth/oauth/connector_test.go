@@ -4,6 +4,8 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"encoding/json"
+	"github.com/razeevascx/gsc-mcp/internal/testutil"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -26,6 +28,7 @@ func TestConnector(t *testing.T) {
 	b, _ := aes.NewCipher(make([]byte, 32))
 	v, _ := cipher.NewGCMWithRandomNonce(b)
 	h := Server{vault: v, origin: "https://example.com", cfg: oauth2.Config{ClientID: "test", ClientSecret: "mock", Endpoint: oauth2.Endpoint{TokenURL: google.URL, AuthURL: "https://accounts.google.com/auth"}}}
+	h.metadataTransport = mockMetadata
 	routes := h.Handler(transport.ServeMCP)
 	call := func(path, body, auth string, cookie *http.Cookie, status int) *httptest.ResponseRecorder {
 		method := "GET"
@@ -61,28 +64,20 @@ func TestConnector(t *testing.T) {
 	}
 	call("/.well-known/oauth-protected-resource/mcp", "", "", nil, 200)
 	call("/.well-known/oauth-authorization-server", "", "", nil, 200)
-	call("/oauth/register", `{"redirect_uris":["https://example.org"]}`, "", nil, 400)
-	redirect := "https://chatgpt.com/connector/oauth/test"
-	id := get(call("/oauth/register", `{"redirect_uris":["`+redirect+`"]}`, "", nil, 201), "client_id")
+	call("/oauth/register", "{}", "", nil, 404)
+	redirect := testRedirect
+	id := testClient
 	verifier := oauth2.GenerateVerifier()
 	q := url.Values{"client_id": {id}, "redirect_uri": {redirect}, "response_type": {"code"}, "state": {"state"}, "code_challenge": {oauth2.S256ChallengeFromVerifier(verifier)}, "code_challenge_method": {"S256"}, "resource": {h.origin + "/mcp"}}
-	pending := call("/oauth/authorize?"+q.Encode(), "", "", nil, 200)
-	cookies := pending.Result().Cookies()
-	if len(cookies) != 1 || cookies[0].Name != consentCookie || !strings.Contains(pending.Body.String(), redirect) {
-		t.Fatal("consent page")
-	}
-	var flow grant
-	if !h.unpack("pending", cookies[0].Value, &flow) {
-		t.Fatal("pending flow")
-	}
-	call("/oauth/consent", "decision=allow&csrf=wrong", "", cookies[0], 400)
-	deny := call("/oauth/consent", "decision=deny&csrf="+flow.Nonce, "", cookies[0], 303)
-	if !strings.Contains(deny.Header().Get("Location"), "access_denied") {
-		t.Fatal("denial")
-	}
-	start := call("/oauth/consent", "decision=allow&csrf="+flow.Nonce, "", cookies[0], 303).Result()
+	bad := q.Encode()
+	call("/oauth/authorize?"+strings.Replace(bad, "chatgpt.com", "untrusted.example", 1), "", "", nil, 400)
+	start := call("/oauth/authorize?"+q.Encode(), "", "", nil, 302).Result()
 	u, _ := start.Location()
-	done := call("/oauth/callback?code=example&state="+u.Query().Get("state"), "", "", start.Cookies()[1], 302).Result()
+	if u.Host != "accounts.google.com" || u.Query().Get("code_challenge_method") != "S256" || u.Query().Get("state") == "" {
+		t.Fatal("expected direct Google OAuth redirect")
+	}
+	call("/oauth/callback?code=example&state=wrong", "", "", start.Cookies()[0], 400)
+	done := call("/oauth/callback?code=example&state="+u.Query().Get("state"), "", "", start.Cookies()[0], 302).Result()
 	back, _ := done.Location()
 	if back.Query().Get("state") != "state" || back.Query().Get("iss") != h.origin || back.Host != "chatgpt.com" {
 		t.Fatal("wrong callback")
@@ -112,3 +107,11 @@ func TestClientDocument(t *testing.T) {
 		}
 	}
 }
+
+const testClient = "https://chatgpt.com/oauth/client.json"
+const testRedirect = "https://chatgpt.com/connector_platform_oauth_redirect"
+
+var mockMetadata = testutil.Transport(func(r *http.Request) (*http.Response, error) {
+	data, _ := json.Marshal(fields{"client_id": testClient, "redirect_uris": []string{testRedirect}, "token_endpoint_auth_methods_supported": []string{"none"}})
+	return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(string(data)))}, nil
+})
