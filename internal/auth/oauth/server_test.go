@@ -42,3 +42,13 @@ func TestHosted(t *testing.T) {
 		}
 	}
 }
+
+func TestLocalLoginRedirect(t *testing.T) {
+	h := Server{origin: "http://localhost:3000", cfg: oauth2.Config{Endpoint: google.Endpoint, RedirectURL: "http://localhost:3000/oauth/callback"}}
+	w := httptest.NewRecorder()
+	h.login(w, httptest.NewRequest("GET", h.origin+"/oauth/login", nil))
+	u, err := w.Result().Location()
+	if err != nil || u.Host != "accounts.google.com" || u.Query().Get("redirect_uri") != h.cfg.RedirectURL {
+		t.Fatal("expected direct Google login with localhost callback")
+	}
+}

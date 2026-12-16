@@ -8,13 +8,30 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"strconv"
 	"time"
 )
+
+const codexClient = "https://chatgpt.com/oauth/codex/client.json"
+
+var codexCallback = regexp.MustCompile(`^http://(127\.0\.0\.1|localhost):([1-9][0-9]{0,4})/callback$`)
 
 var chatDocument = regexp.MustCompile(`^https://chatgpt\.com/oauth/([a-zA-Z0-9_-]{1,128}/)?client\.json$`)
 
 func (h Server) registered(ctx context.Context, id, redirect string) bool {
-	if !chatRedirect.MatchString(redirect) {
+	// Native apps choose a fresh loopback port for each login. Compare the
+	// portless callback with CIMD, but keep the exact URI in the PKCE grant.
+	if id == codexClient {
+		parts := codexCallback.FindStringSubmatch(redirect)
+		if parts == nil {
+			return false
+		}
+		port, _ := strconv.Atoi(parts[2])
+		if port > 65535 {
+			return false
+		}
+		redirect = "http://" + parts[1] + "/callback"
+	} else if !chatRedirect.MatchString(redirect) {
 		return false
 	}
 
@@ -26,7 +43,7 @@ func (h Server) registered(ctx context.Context, id, redirect string) bool {
 	if err != nil {
 		return false
 	}
-	c := http.Client{Transport: h.metadataTransport, Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	c := http.Client{Transport: h.metadataTransport, Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := c.Do(req)
 	if err != nil {
 		return false

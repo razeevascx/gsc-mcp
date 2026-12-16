@@ -17,6 +17,11 @@ import (
 )
 
 func TestConnector(t *testing.T) {
+	t.Run("ChatGPT", func(t *testing.T) { testConnector(t, testClient, testRedirect) })
+	t.Run("Codex", func(t *testing.T) { testConnector(t, codexClient, "http://127.0.0.1:62223/callback") })
+}
+
+func testConnector(t *testing.T, id, redirect string) {
 	google := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.FormValue("code") != "example" && r.FormValue("refresh_token") != "mock" {
@@ -65,8 +70,7 @@ func TestConnector(t *testing.T) {
 	call("/.well-known/oauth-protected-resource/mcp", "", "", nil, 200)
 	call("/.well-known/oauth-authorization-server", "", "", nil, 200)
 	call("/oauth/register", "{}", "", nil, 404)
-	redirect := testRedirect
-	id := testClient
+
 	verifier := oauth2.GenerateVerifier()
 	q := url.Values{"client_id": {id}, "redirect_uri": {redirect}, "response_type": {"code"}, "state": {"state"}, "code_challenge": {oauth2.S256ChallengeFromVerifier(verifier)}, "code_challenge_method": {"S256"}, "resource": {h.origin + "/mcp"}}
 	bad := q.Encode()
@@ -79,12 +83,15 @@ func TestConnector(t *testing.T) {
 	call("/oauth/callback?code=example&state=wrong", "", "", start.Cookies()[0], 400)
 	done := call("/oauth/callback?code=example&state="+u.Query().Get("state"), "", "", start.Cookies()[0], 302).Result()
 	back, _ := done.Location()
-	if back.Query().Get("state") != "state" || back.Query().Get("iss") != h.origin || back.Host != "chatgpt.com" {
+	if back.Query().Get("state") != "state" || back.Query().Get("iss") != h.origin || back.Scheme+"://"+back.Host+back.Path != redirect {
 		t.Fatal("wrong callback")
 	}
 	form := url.Values{"grant_type": {"authorization_code"}, "client_id": {id}, "code": {back.Query().Get("code")}, "redirect_uri": {redirect}, "code_verifier": {oauth2.GenerateVerifier()}}
 	call("/oauth/token", form.Encode(), "", nil, 400)
 	form.Set("code_verifier", verifier)
+	form.Set("redirect_uri", redirect+"/other")
+	call("/oauth/token", form.Encode(), "", nil, 400)
+	form.Set("redirect_uri", redirect)
 	response := call("/oauth/token", form.Encode(), "", nil, 200)
 	refresh := get(response, "refresh_token")
 	list := `{"jsonrpc":"2.0","method":"tools/list","id":2}`
@@ -112,6 +119,22 @@ const testClient = "https://chatgpt.com/oauth/client.json"
 const testRedirect = "https://chatgpt.com/connector_platform_oauth_redirect"
 
 var mockMetadata = testutil.Transport(func(r *http.Request) (*http.Response, error) {
-	data, _ := json.Marshal(fields{"client_id": testClient, "redirect_uris": []string{testRedirect}, "token_endpoint_auth_methods_supported": []string{"none"}})
+	client, redirects := testClient, []string{testRedirect}
+	if r.URL.String() == codexClient {
+		client, redirects = codexClient, []string{"http://127.0.0.1/callback", "http://localhost/callback"}
+	}
+	data, _ := json.Marshal(fields{"client_id": client, "redirect_uris": redirects, "token_endpoint_auth_methods_supported": []string{"none"}})
 	return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(string(data)))}, nil
 })
+
+func TestCodexRedirects(t *testing.T) {
+	h := Server{metadataTransport: mockMetadata}
+	for _, bad := range []string{"http://localhost:65536/callback", "http://127.0.0.1:3000/callback?next=evil", "http://localhost.example.com:3000/callback", "http://127.0.0.1:1234/other", testRedirect} {
+		if h.registered(t.Context(), codexClient, bad) {
+			t.Errorf("accepted %s", bad)
+		}
+	}
+	if h.registered(t.Context(), testClient, "http://localhost:1234/callback") {
+		t.Error("web client used native redirect")
+	}
+}

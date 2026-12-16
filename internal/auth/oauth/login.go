@@ -19,7 +19,7 @@ func flowCookie(value string, age int) *http.Cookie {
 }
 
 func (h Server) login(w http.ResponseWriter, r *http.Request) {
-	if !strings.EqualFold(r.Host, strings.TrimPrefix(h.origin, "https://")) {
+	if !strings.EqualFold(r.Host, strings.TrimPrefix(strings.TrimPrefix(h.origin, "https://"), "http://")) {
 		http.Redirect(w, r, h.origin+"/oauth/login", 302)
 		return
 	}
