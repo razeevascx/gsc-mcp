@@ -28,6 +28,21 @@ GSC-MCP connects Codex and other Model Context Protocol clients to all ten metho
 - **Property access** — See which properties your account can access and the permission level for each one.
 - **Browser sign-in** — Approve access on the first tool call and reuse it across sessions with automatic token refresh.
 
+## Connect ChatGPT
+
+In ChatGPT's app settings, create an app with the following values.
+
+| Field | Value |
+| --- | --- |
+| Name | GSC MCP |
+| Description | Analyze search performance, inspect indexed URLs and manage properties and sitemaps. |
+| MCP server URL | `https://gsc-mcp-omega.vercel.app/mcp` |
+| Authentication | OAuth |
+
+Use dynamic client registration and leave manual OAuth credentials blank. Approve the Google consent prompt, then ask ChatGPT to call `list_sites`. The app has read and write access to your Search Console properties.
+
+The server publishes OAuth protected resource and authorization server metadata. Registration accepts ChatGPT connector callbacks. The server validates S256 PKCE and exchanges the Google authorization code when ChatGPT redeems its code. Access tokens last one hour. Refresh tokens last 30 days and renew on use. For a self-hosted instance, register your own server’s `/oauth/callback` URL in Google Cloud. ChatGPT redirects are handled by the server.
+
 ## Hosted MCP on Vercel
 
 The server uses Streamable HTTP on Vercel and stdio locally. For the hosted server, open [Google sign-in](https://gsc-mcp-omega.vercel.app/oauth/login). Copy the private token into your MCP client's secret store. Use the endpoint `https://gsc-mcp-omega.vercel.app/mcp` with a Bearer authorization header.

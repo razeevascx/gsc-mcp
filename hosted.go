@@ -47,6 +47,7 @@ func serveHTTP() error {
 
 func (h hosted) routes() http.Handler {
 	mux := http.NewServeMux()
+	h.connectorRoutes(mux)
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		fmt.Fprint(w, `<!doctype html><title>GSC-MCP</title><main><h1>GSC-MCP</h1><p>Connect Google Search Console to your MCP client. This grants read and write access, including property and sitemap removal.</p><p><a href="/oauth/login">Sign in with Google</a> to create a private bearer token.</p><p>Streamable HTTP endpoint <code>/mcp</code></p></main>`)
@@ -62,7 +63,7 @@ func (h hosted) routes() http.Handler {
 			http.Error(w, "Hosted OAuth configuration incomplete", 503)
 			return
 		}
-		if origin := r.Header.Get("Origin"); origin != "" && origin != h.origin {
+		if origin := r.Header.Get("Origin"); origin != "" && origin != h.origin && origin != "https://chatgpt.com" {
 			http.Error(w, "Forbidden", 403)
 			return
 		}
@@ -93,11 +94,19 @@ func (h hosted) callback(w http.ResponseWriter, r *http.Request) {
 	}
 	state, verifier, ok := strings.Cut(cookie.Value, ".")
 	q := r.URL.Query()
-	if !ok || state == "" || state != q.Get("state") || verifier == "" || q.Get("code") == "" {
+	if !ok || state == "" || state != q.Get("state") || verifier == "" {
 		http.Error(w, "Sign-in cancelled or invalid. Retry at /oauth/login", 400)
 		return
 	}
 	http.SetCookie(w, flowCookie("", -1))
+	if flow, found := strings.CutPrefix(verifier, "v1."); found {
+		h.finishConnector(w, r, flow)
+		return
+	}
+	if q.Get("code") == "" {
+		invalid(w, "access_denied")
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
 	t, err := h.cfg.Exchange(ctx, q.Get("code"), oauth2.VerifierOption(verifier))
@@ -118,13 +127,18 @@ func (h hosted) mcp(w http.ResponseWriter, r *http.Request) {
 	scheme, value, _ := strings.Cut(r.Header.Get("Authorization"), " ")
 	raw, err := base64.RawURLEncoding.DecodeString(value)
 	if strings.EqualFold(scheme, "Bearer") && err == nil && len(raw) > h.vault.Overhead() {
+		var g grant
+		if h.unpack("access", value, &g) {
+			h.serveMCP(w, r, g.Refresh)
+			return
+		}
 		refresh, err := h.vault.Open(nil, nil, raw, []byte(h.cfg.ClientID))
 		if err == nil {
 			h.serveMCP(w, r, string(refresh))
 			return
 		}
 	}
-	w.Header().Set("WWW-Authenticate", `Bearer realm="gsc-mcp"`)
+	w.Header().Set("WWW-Authenticate", `Bearer resource_metadata="`+h.origin+`/.well-known/oauth-protected-resource/mcp", scope="gsc"`)
 	http.Error(w, "Sign in at /oauth/login and provide the bearer token", 401)
 }
 
