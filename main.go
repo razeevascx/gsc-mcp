@@ -12,6 +12,9 @@ import (
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
+	if os.Getenv("VERCEL") == "1" || os.Getenv("GSC_HTTP") == "1" {
+		log.Fatal(serveHTTP())
+	}
 	client := authClient(ctx)
 	if err := newServer(api{client}).Run(ctx, &mcp.StdioTransport{}); err != nil && ctx.Err() == nil {
 		log.Fatal(err)

@@ -28,6 +28,26 @@ GSC-MCP connects Codex and other Model Context Protocol clients to all ten metho
 - **Property access** — See which properties your account can access and the permission level for each one.
 - **Browser sign-in** — Approve access on the first tool call and reuse it across sessions with automatic token refresh.
 
+## Hosted MCP on Vercel
+
+The server uses Streamable HTTP on Vercel and stdio locally. For the hosted server, open [Google sign-in](https://gsc-mcp-omega.vercel.app/oauth/login). Copy the private token into your MCP client's secret store. Use the endpoint `https://gsc-mcp-omega.vercel.app/mcp` with a Bearer authorization header.
+
+For Codex, supply the token in the environment variable `GSC_MCP_TOKEN` when launching Codex and configure this entry.
+
+```toml
+[mcp_servers.gsc_remote]
+url = "https://gsc-mcp-omega.vercel.app/mcp"
+bearer_token_env_var = "GSC_MCP_TOKEN"
+```
+
+### Deploy your own instance
+
+1. Enable the Google Search Console API and create a **Web application** OAuth client. Register the exact authorized redirect URI `https://YOUR-DOMAIN/oauth/callback`. Use a separate Desktop client for local stdio.
+2. Set Vercel production variables `client_id`, `client_secret` and `GSC_TOKEN_KEY`. Generate a unique encryption key with `openssl rand -hex 32` and store it as a sensitive variable. Set `GSC_HOST` to your canonical hostname without a scheme if overriding `VERCEL_PROJECT_PRODUCTION_URL`.
+3. Deploy and visit `/oauth/login` on the production domain. Google consent grants read and write access to that user's properties. Any Google account allowed by your consent configuration can sign in to its own account.
+
+Hosted tokens contain an encrypted Google refresh token. Treat them like passwords. The server stores no per-user files or database records. Revoke the app in Google account settings to stop access to Google data. Rotating `GSC_TOKEN_KEY` invalidates all issued bearer tokens. The hosted server requires a valid token even for tool discovery.
+
 ## Getting started
 
 You'll need Go 1.26 or later, a stdio MCP client and a Google account with access to a Search Console property. For a machine without a browser, see [Authentication](#authentication).
