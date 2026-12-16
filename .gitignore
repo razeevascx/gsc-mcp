@@ -1,0 +1,10 @@
+/gsc-mcp
+/gsc-mcp.exe
+.env
+.env.*
+credentials*.json
+service-account*.json
+*.pem
+
+client_secret*.json
+*.refresh
