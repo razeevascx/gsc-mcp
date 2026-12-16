@@ -34,7 +34,7 @@ func testConnector(t *testing.T, id, redirect string) {
 	v, _ := cipher.NewGCMWithRandomNonce(b)
 	h := Server{vault: v, origin: "https://example.com", cfg: oauth2.Config{ClientID: "test", ClientSecret: "mock", Endpoint: oauth2.Endpoint{TokenURL: google.URL, AuthURL: "https://accounts.google.com/auth"}}}
 	h.metadataTransport = mockMetadata
-	routes := h.Handler(transport.ServeMCP)
+	routes := h.Handler(transport.HTTP{}.ServeMCP)
 	call := func(path, body, auth string, cookie *http.Cookie, status int) *httptest.ResponseRecorder {
 		method := "GET"
 		if body != "" {

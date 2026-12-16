@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -11,7 +12,15 @@ import (
 	"golang.org/x/oauth2"
 )
 
-func ServeMCP(w http.ResponseWriter, r *http.Request, source oauth2.TokenSource) {
+// PublicHost is the configured external host when a proxy forwards over loopback.
+// An empty host keeps the SDK's default localhost protection.
+type HTTP struct{ PublicHost string }
+
+func (t HTTP) ServeMCP(w http.ResponseWriter, r *http.Request, source oauth2.TokenSource) {
+	if t.PublicHost != "" && !strings.EqualFold(r.Host, t.PublicHost) {
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return
+	}
 	s := tools.NewServer(func(ctx context.Context) (*http.Client, error) {
 		token, err := source.Token()
 		if err != nil {
@@ -22,6 +31,8 @@ func ServeMCP(w http.ResponseWriter, r *http.Request, source oauth2.TokenSource)
 		return c, nil
 	})
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
-	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
+	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true,
+		DisableLocalhostProtection: t.PublicHost != "",
+	})
 	handler.ServeHTTP(w, r)
 }

@@ -66,7 +66,7 @@ func serveHTTP() error {
 			return err
 		}
 	}
-	srv := http.Server{Addr: addr, Handler: oauth.New(origin, cfg, vault).Handler(transport.ServeMCP), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 90 * time.Second}
+	srv := http.Server{Addr: addr, Handler: oauth.New(origin, cfg, vault).Handler(transport.HTTP{PublicHost: host}.ServeMCP), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 90 * time.Second}
 	return srv.ListenAndServe()
 }
 
